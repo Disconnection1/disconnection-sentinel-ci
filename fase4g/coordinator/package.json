@@ -1,0 +1,16 @@
+{
+  "name": "disconnection-sentinel-sync-pilot",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node ../simular.mjs",
+    "runtime": "node scripts/runtime-sync.mjs"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "wrangler": "4.177.0"
+  }
+}
