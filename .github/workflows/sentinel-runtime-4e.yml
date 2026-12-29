@@ -1,0 +1,26 @@
+name: Sentinel 4E - Escala SQLite
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Medición SQLite
+        working-directory: fase4e
+        run: node medir.mjs
+      - name: Pruebas de regresión
+        working-directory: fase4e
+        run: node --test --test-concurrency=1 coordinator/tests/*.test.mjs client/tests/*.test.mjs tests/*.test.mjs
+      - name: Instalar Wrangler
+        working-directory: fase4e/coordinator
+        run: npm install --no-save --package-lock=false
+      - name: Runtime real aislado
+        working-directory: fase4e/coordinator
+        run: node scripts/runtime-scale.mjs
