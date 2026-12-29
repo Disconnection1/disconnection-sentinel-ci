@@ -1,0 +1,37 @@
+name: Sentinel 4G - Sincronizacion aislada
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    defaults:
+      run:
+        working-directory: fase4g
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Pruebas del cliente y coordinador
+        run: node --test --test-concurrency=1 tests/*.test.mjs
+
+      - name: Simulacion de recuperacion
+        run: node simular.mjs
+
+      - name: Instalar Wrangler
+        working-directory: fase4g/coordinator
+        run: npm install --no-save --package-lock=false
+
+      - name: Validar Worker, Durable Object y R2 locales
+        working-directory: fase4g/coordinator
+        run: node scripts/runtime-sync.mjs
