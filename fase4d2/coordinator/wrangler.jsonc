@@ -1,0 +1,16 @@
+{
+  "name": "disconnection-sentinel",
+  "main": "src/index.mjs",
+  "compatibility_date": "2026-12-28",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {
+    "enabled": true,
+    "logs": {"enabled": true, "invocation_logs": false, "head_sampling_rate": 0.01},
+    "traces": {"enabled": true, "head_sampling_rate": 0.01}
+  },
+  "durable_objects": {
+    "bindings": [{"name": "SENTINEL", "class_name": "SentinelLease"}]
+  },
+  "migrations": [{"tag":"v1","new_sqlite_classes":["SentinelLease"]}]
+}
