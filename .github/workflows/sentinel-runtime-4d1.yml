@@ -1,0 +1,27 @@
+name: Sentinel 4D.1 - runtime aislado
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sentinel-4d1-runtime
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Pruebas del núcleo
+        run: node --test tests/*.test.mjs
+      - name: Instalar Wrangler para pruebas
+        run: npm install --no-save --package-lock=false wrangler@4
+      - name: Version del runtime
+        run: npx --no-install wrangler --version
+      - name: Validar Worker y Durable Object locales
+        run: node scripts/runtime-test.mjs
