@@ -1,0 +1,13 @@
+node_modules/
+.wrangler/
+.dev.vars*
+.env*
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.dcb
+*.dci
+*.dck
+*.hex
+*.log
