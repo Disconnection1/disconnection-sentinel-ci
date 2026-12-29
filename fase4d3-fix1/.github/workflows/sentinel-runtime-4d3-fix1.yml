@@ -1,0 +1,23 @@
+name: Sentinel 4D.3 Fix 1 - runtime aislado
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Pruebas de regresión
+        working-directory: fase4d3-fix1
+        run: node --test coordinator/tests/*.test.mjs client/tests/*.test.mjs tests/*.test.mjs
+      - name: Instalar Wrangler
+        working-directory: fase4d3-fix1/coordinator
+        run: npm install --no-save --package-lock=false
+      - name: Prueba real del runtime local
+        working-directory: fase4d3-fix1/coordinator
+        run: node scripts/runtime-fix1.mjs
