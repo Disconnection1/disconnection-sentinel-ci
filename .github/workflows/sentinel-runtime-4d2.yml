@@ -1,0 +1,31 @@
+name: Sentinel 4D.2 - R2 aislado
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Ejecutar 90 pruebas
+        working-directory: fase4d2
+        run: node --test coordinator/tests/*.test.mjs client/tests/*.test.mjs tests/*.test.mjs
+
+      - name: Instalar Wrangler
+        working-directory: fase4d2/coordinator
+        run: npm install --no-save --package-lock=false wrangler@4
+
+      - name: Validar Worker, Durable Object y R2
+        working-directory: fase4d2/coordinator
+        run: node scripts/runtime-test.mjs
