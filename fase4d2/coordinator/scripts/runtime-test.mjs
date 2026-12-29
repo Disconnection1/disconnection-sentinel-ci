@@ -99,7 +99,7 @@ try{
   await cp(join(root,'src'),join(work,'src'),{recursive:true});
   const after=await start();
   assert.equal(after.owner,'oracle');assert.equal(after.epoch,1);assert.equal(after.expiresAt,renewed.expiresAt);
-  ok('actualización de versión original a 4D.1 conserva la concesión SQLite');
+  ok('actualización de versión original a 4D.2 conserva la concesión SQLite');
   const off=want(await request('termux','replica-status'),200);
   assert.equal(off.commitsEnabled,false);assert.equal(off.head,null);
   want(await request('oracle','replica-commit',{}),503,'REPLICA_DISABLED');
@@ -157,10 +157,16 @@ try{
   const committed=want(await upload('oracle',b1,frame),200);
   assert.equal(committed.storageVerified,true);assert.equal(committed.duplicate,false);
   console.log('R2 local 8 MiB: '+Math.round(performance.now()-t)+' ms (no es medición de la nube)');
+  console.log('R2 TRACE: iniciando reintento 8 MiB');
   assert.equal(want(await upload('oracle',b1,frame),200).duplicate,true);
+  ok('R2 local: reintento 8 MiB con recibo completo, sin sobrescritura');
+  console.log('R2 TRACE: iniciando lectura 8 MiB');
   const res=await fetchObject('termux',id);
-  assert.equal(res.status,200);assert.equal(sha(Buffer.from(await res.arrayBuffer())),id);
-  ok('R2 local: subida, hash SHA-256, lectura y reintento idempotente');
+  console.log('R2 TRACE: lectura HTTP '+res.status);
+  assert.equal(res.status,200);
+  const readBack=Buffer.from(await res.arrayBuffer());
+  assert.equal(readBack.length,frame.length);assert.equal(sha(readBack),id);
+  ok('R2 local: lectura completa de 8 MiB y SHA-256 exacto');
   const frames=[randomBytes(2048),randomBytes(2048)];
   const candidates=frames.map(b=>({...b1,seq:1,id:sha(b),parent:id,expectedHead:id,bytes:b.length}));
   const results=await Promise.all(candidates.map((x,i)=>upload('oracle',x,frames[i])));

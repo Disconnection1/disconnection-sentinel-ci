@@ -5,15 +5,17 @@ const valid=(r,x)=>r?.size===x.bytes&&hex(r.checksums?.sha256)===x.id;
 const headers={'cache-control':'no-store','x-content-type-options':'nosniff'};
 const reply=(status,body)=>new Response(JSON.stringify(body),{status,headers:{...headers,'content-type':'application/json'}});
 const fail=(status,error)=>reply(status,{ok:false,error});
-// Bounded allocation (one fixed buffer); native R2 verifies SHA-256. Runtime CPU/memory pilot still required.
-async function readExact(request,n){
+// New uploads use one bounded buffer. Retries only consume chunks, without allocating
+// another complete frame: the existing R2 object supplies the verified checksum.
+// Do not cancel a valid incoming body while the client may still be transmitting.
+async function readExact(request,n,collect=true){
   if(!request.body)throw Error('BODY_LENGTH');
-  const out=new Uint8Array(n);let offset=0;const reader=request.body.getReader();
+  const out=collect?new Uint8Array(n):null;let offset=0;const reader=request.body.getReader();
   try{
     for(;;){
       const {done,value}=await reader.read();if(done)break;
       if(offset+value.byteLength>n){await reader.cancel();throw Error('BODY_LENGTH');}
-      out.set(value,offset);offset+=value.byteLength;
+      if(out)out.set(value,offset);offset+=value.byteLength;
     }
   }finally{reader.releaseLock();}
   if(offset!==n)throw Error('BODY_LENGTH');
@@ -50,8 +52,10 @@ export async function r2Route(request,env,node,action,id){
     await bucket.put(key(x.id),body,{onlyIf:new Headers({'if-none-match':'*'}),sha256:Uint8Array.from(x.id.match(/../g),s=>parseInt(s,16)).buffer,storageClass:'Standard'});
     object=await bucket.head(key(x.id));
   }else{
-    // On a retry the stored object is the authority; no new upload.
-    await request.body?.cancel();
+    // On a retry the stored object is the authority; no new upload. Drain the
+    // declared bytes before replying so workerd does not interrupt the PUT.
+    // A truncated or broken retry must not confirm an orphan.
+    try{await readExact(request,x.bytes,false);}catch{return fail(400,'BODY_LENGTH');}
   }
   if(!valid(object,x))return fail(503,'OBJECT_INTEGRITY');
   const result=await stub.upload(node,'confirm',x);

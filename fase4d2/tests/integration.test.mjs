@@ -122,3 +122,64 @@ test('unverified legacy metadata cannot seed a verified chain',withF(async(f,{or
   await assert.rejects(oracle.upload(y,c),/UNVERIFIED_LEGACY_HEAD/);
   assert.equal(f.calls.head,0);
 }));
+
+// A streaming PUT may still be in flight when HEAD finds the object.
+// A mock Request backed by a buffered string does not exercise cancellation.
+function streamedRetry(f,x,chunks,{onChunk=()=>{},fault=false}={}){
+  let i=0,ended=false,cancelled=false,received=0;
+  const body=new ReadableStream({
+    pull(c){
+      if(i===chunks.length){
+        if(fault){c.error(Error('INTERRUPTED_UPLOAD'));return;}
+        ended=true;c.close();return;
+      }
+      const part=chunks[i++];received+=part.byteLength;onChunk(i);c.enqueue(part);
+    },
+    cancel(){cancelled=true;}
+  },{highWaterMark:0});
+  const ready=f.transport(origin+'/v1/replica-upload',{method:'PUT',headers:{
+    authorization:'Bearer '+NODE_A,'x-sentinel-node':'oracle',
+    'content-type':'application/octet-stream','content-length':String(x.bytes),
+    'x-sentinel-frame':JSON.stringify(x)},body,duplex:'half'});
+  return {ready,status:()=>({ended,cancelled,received})};
+}
+test('existing 8 MiB object: duplicate PUT drains every chunk without cancellation or extra write',withF(async(f,{oracle,termux})=>{
+  const bytes=randomBytes(8*1024*1024),x=base(bytes);
+  await oracle.upload(x,bytes);
+  const chunks=Array.from({length:128},(_,i)=>bytes.subarray(i*65536,(i+1)*65536));
+  const retry=streamedRetry(f,x,chunks);
+  const res=await retry.ready;assert.equal(res.status,200);assert.equal((await res.json()).duplicate,true);
+  assert.deepEqual(retry.status(),{ended:true,cancelled:false,received:bytes.length});
+  assert.equal(f.calls.put,1);
+  assert.deepEqual(await termux.get(x.id,x.bytes),bytes);
+}));
+test('a truncated duplicate cannot confirm an orphan after an ambiguous upload',withF(async(f,{oracle})=>{
+  const x=base();
+  f.hook(()=>{throw Error('CONNECTION_LOST_AFTER_PUT');});
+  await assert.rejects(oracle.upload(x,b),/COORDINATOR_UNAVAILABLE/);
+  assert.equal(f.objects.size,1);assert.equal((await oracle.status()).head,null);
+  f.hook(null);
+  const retry=streamedRetry(f,x,[b.subarray(0,5)]);
+  const r=await retry.ready;assert.equal(r.status,400);
+  assert.equal((await r.json()).error,'BODY_LENGTH');
+  assert.equal((await oracle.status()).head,null);
+  assert.equal((await oracle.upload(x,b)).storageVerified,true);assert.equal(f.calls.put,1);
+}));
+test('an interrupted stream with existing object receives no successful receipt',withF(async(f,{oracle})=>{
+  const x=base();await oracle.upload(x,b);
+  const retry=streamedRetry(f,x,[b.subarray(0,5)],{fault:true});
+  const res=await retry.ready;assert.equal(res.status,400);
+  assert.equal((await res.json()).error,'BODY_LENGTH');
+  assert.equal(f.calls.put,1);assert.equal((await oracle.status()).head.id,x.id);
+}));
+test('authority is rechecked after a streamed reattempt, including orphan recovery',withF(async(f,{oracle})=>{
+  const x=base();
+  f.hook(()=>{throw Error('LOST_RECEIPT');});
+  await assert.rejects(oracle.upload(x,b),/COORDINATOR_UNAVAILABLE/);
+  f.hook(null);
+  const retry=streamedRetry(f,x,[b.subarray(0,5),b.subarray(5)],{onChunk(i){
+    if(i===2){f.tick(120000);assert.equal(f.command('termux','acquire',{instance:INSTANCE_B}).status,200);}
+  }});
+  const r=await retry.ready;assert.equal(r.status,409);assert.equal((await r.json()).error,'LEASE_NOT_OWNED');
+  assert.equal((await oracle.status()).head,null);assert.equal(f.calls.put,1);
+}));
