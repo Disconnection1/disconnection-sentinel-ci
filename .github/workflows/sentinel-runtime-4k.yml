@@ -1,0 +1,36 @@
+name: Sentinel 4K - cola durable y captura
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+
+    defaults:
+      run:
+        working-directory: fase4k
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Pruebas sinteticas
+        run: node --test --test-concurrency=1 tests/*.test.mjs
+
+      - name: Simulacion de sincronizacion
+        run: node simular.mjs
+
+      - name: Instalar runtime local
+        working-directory: fase4k/coordinator
+        run: npm install --no-save --package-lock=false
+
+      - name: Regresion del coordinador 4J
+        run: node coordinator/scripts/runtime-local.mjs
