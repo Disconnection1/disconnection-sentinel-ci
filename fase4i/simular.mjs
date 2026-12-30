@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import {fixture,instance,digest} from './tests/fixture.mjs';
+import {restoreVerified,signFrame} from './client/checkpoint.mjs';
+const f=fixture(),start=performance.now();
+try{
+  const oracle=f.remote('oracle'),termux=f.remote('termux'),owner=instance();
+  const lease=await oracle.lease('acquire',{instance:owner});
+  const base=f.building({owner,epoch:lease.epoch,base:true});
+  await assert.rejects(oracle.upload({...base.x,proof:'0'.repeat(128)},base.b),/CHECKPOINT_AUTH/);
+  assert.equal(f.calls.put,0);
+  console.log('FIRMA Ed25519 · inválida rechazada antes de R2 · clave de cifrado no enviada');
+  await oracle.upload(base.x,base.b);f.reopen();assert.equal((await oracle.upload(base.x,base.b)).duplicate,true);
+  assert.equal(f.calls.put,1);f.tick(1000);
+  const delta=f.building({owner,epoch:lease.epoch});await oracle.upload(delta.x,delta.b);
+  const r=await restoreVerified({remote:termux,key:f.aes,expectedHead:delta.x.id});
+  assert.equal(r.dbHash,digest(delta.raw));assert.equal(r.freshness,'claimed-fresh');
+  console.log('ORACLE · base '+base.b.length+' B · delta '+delta.b.length+' B · recibo repetido sin PUT · SQLite y SHA-256 OK');
+  await oracle.lease('release',{instance:owner,epoch:1});const standby=instance(),grant=await termux.lease('acquire',{instance:standby});
+  await assert.rejects(oracle.lease('renew',{instance:owner,epoch:1}),/LEASE_NOT_OWNED/);
+  f.tick(1000);const x=f.building({owner:standby,epoch:grant.epoch,base:true});await termux.upload(x.x,x.b);
+  const rr=await restoreVerified({remote:oracle,key:f.aes,expectedHead:x.x.id});assert.equal(rr.dbHash,digest(x.raw));assert.equal(rr.botStartAuthorized,false);
+  console.log('TERMUX · época '+grant.epoch+' · propietario anterior BLOQUEADO · base restaurada · arranque bot NO autorizado');
+  f.tick(1000);const y=f.building({owner:standby,epoch:grant.epoch,base:true});await termux.upload(y.x,y.b);
+  f.tick(86400000);
+  const preview=await termux.preview(y.x.id);assert.equal(preview.candidates.length,2);assert.equal(preview.deleteEnabled,false);assert.equal(f.objects.size,4);
+  const old=await restoreVerified({remote:oracle,key:f.aes,expectedHead:y.x.id});assert.equal(old.freshness,'not-fresh');
+  const q=await termux.budget();
+  console.log('RETENCIÓN · generaciones '+preview.keep.join(', ')+' · candidatos '+preview.candidates.length+' · borrados 0 · antigüedad detectada');
+  console.log('CATÁLOGO · '+q.storage.objects+' objetos · '+q.storage.bytes+' B · PUT simulados '+f.calls.put+' · reservas persistentes');
+  console.log('Duración '+Math.round(performance.now()-start)+' ms · RSS pico '+(process.resourceUsage().maxRSS/1024).toFixed(1)+' MiB');
+  console.log('Producción: NO ACCEDIDA · Internet: NO UTILIZADO · R2: SIMULADO · PM2: NO UTILIZADO');
+  console.log('SENTINEL 4I · SIMULACIÓN LOCAL OK');
+}catch(e){console.error('SENTINEL 4I ERROR:',e.message);process.exitCode=1;}finally{f.close();}
