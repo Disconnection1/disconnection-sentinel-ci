@@ -1,0 +1,12 @@
+{
+  "name":"disconnection-sentinel-replica",
+  "main":"src/index.mjs",
+  "compatibility_date":"2026-12-29",
+  "workers_dev":true,
+  "preview_urls":false,
+  "observability":{"enabled":false},
+  "vars":{"REPLICA_PROTOCOL":"sentinel-4i-v1","REPLICA_UPLOADS":"disabled","MAINTENANCE_MODE":"disabled"},
+  "durable_objects":{"bindings":[{"name":"SENTINEL","class_name":"ProductionReplica"}]},
+  "migrations":[{"tag":"replica-4i-v1","new_sqlite_classes":["ProductionReplica"]}],
+  "r2_buckets":[{"binding":"REPLICA_R2","bucket_name":"disconnection-sentinel-replica","remote":false}]
+}
