@@ -1,0 +1,29 @@
+name: Sentinel 5E - piloto dos nodos
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: fase5e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Compilar reloj nativo
+        run: node supervision/compilar.mjs
+      - name: Probar autoridad y dos procesos
+        run: node --test --test-concurrency=1 tests/*.test.mjs
+      - name: Instalar Wrangler solo para pruebas
+        working-directory: fase5e/coordinator
+        run: npm install --no-save --package-lock=false
+      - name: Validar Worker, Durable Object y R2 local
+        run: node coordinator/scripts/runtime-local.mjs
+      - name: Validar empaquetado sin publicar
+        working-directory: fase5e/coordinator
+        run: npx --no-install wrangler deploy --dry-run
