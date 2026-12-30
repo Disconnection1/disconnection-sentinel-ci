@@ -1,0 +1,29 @@
+name: Sentinel 5D - transferencia piloto aislada
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: fase5d
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Compilar reloj nativo
+        run: node supervision/compilar.mjs
+      - name: Pruebas del protocolo y watchdog
+        run: node --test --test-concurrency=1 tests/*.test.mjs
+      - name: Instalar Wrangler para runtime local
+        working-directory: fase5d/coordinator
+        run: npm install --no-save --package-lock=false
+      - name: Worker, Durable Object y R2 en workerd local
+        run: node coordinator/scripts/runtime-local.mjs
+      - name: Validar empaquetado de Worker
+        working-directory: fase5d/coordinator
+        run: npx --no-install wrangler deploy --dry-run
