@@ -1,0 +1,15 @@
+node_modules/
+.env*
+*.log
+*.db*
+*.sqlite*
+*.key
+*.pem
+*.dcl
+*.dck
+*.dci
+*.bin
+stop-*.json
+
+native/build/
+*.node
